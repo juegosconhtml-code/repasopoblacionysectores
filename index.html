@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zootrópolis: El Desafío de Sociales</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #f1c40f;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --white: #ecf0f1;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background-color: #000;
+        }
+
+        #bg-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -2;
+            transition: opacity 1s ease-in-out;
+            background-size: cover;
+            background-position: center;
+        }
+
+        #overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.6);
+            z-index: -1;
+        }
+
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            padding: 20px;
+            box-sizing: border-box;
+            color: var(--white);
+            text-align: center;
+        }
+
+        .audio-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+            background: var(--secondary);
+            border: none;
+            padding: 10px 15px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 600px;
+            width: 90%;
+            border: 2px solid var(--secondary);
+            box-shadow: 0 0 30px rgba(241, 196, 15, 0.2);
+        }
+
+        .question { font-size: 1.5rem; margin-bottom: 20px; font-weight: bold; }
+
+        .options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        @media (max-width: 600px) { .options { grid-template-columns: 1fr; } }
+
+        .btn {
+            background: rgba(255,255,255,0.2);
+            border: 2px solid var(--white);
+            color: var(--white);
+            padding: 15px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s;
+        }
+
+        .btn:hover { background: var(--secondary); color: #000; transform: scale(1.05); }
+
+        .scoreboard {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            color: var(--secondary);
+            text-shadow: 2px 2px #000;
+        }
+
+        .money {
+            position: absolute;
+            top: -50px;
+            font-size: 30px;
+            user-select: none;
+            pointer-events: none;
+            animation: fall linear forwards;
+            z-index: 50;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(110vh) rotate(360deg); }
+        }
+
+        .screen { display: none; }
+        .screen.active { display: flex; flex-direction: column; align-items: center; }
+
+        #start-btn { padding: 20px 40px; font-size: 1.5rem; background: var(--success); border: none; color: white; border-radius: 50px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="bg-container"></div>
+<div id="overlay"></div>
+
+<button class="audio-toggle" id="audio-btn" onclick="toggleAudio()">🔊 SONIDO: ON</button>
+
+<div class="game-container">
+    <div id="start-screen" class="screen active">
+        <h1 style="color: var(--secondary); font-size: 3rem;">ZOOTRÓPOLIS</h1>
+        <h2>El Desafío de Sociales</h2>
+        <p>Acierta preguntas sobre la población y los sectores económicos.<br>¡Gana 1.000€ por acierto!</p>
+        <button id="start-btn" onclick="startGame()">¡EMPEZAR CONCURSO!</button>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div class="scoreboard">Premio Acumulado: <span id="score">0</span> €</div>
+        <div class="card">
+            <div id="q-number" style="color: var(--secondary); margin-bottom: 10px;">Pregunta 1/20</div>
+            <div class="question" id="question-text">Cargando pregunta...</div>
+            <div class="options" id="options-container"></div>
+        </div>
+    </div>
+
+    <div id="final-screen" class="screen">
+        <h1>¡FIN DEL CONCURSO!</h1>
+        <div class="scoreboard" style="font-size: 3rem;">TOTAL GANADO: <span id="final-score">0</span> €</div>
+        <button id="start-btn" onclick="location.reload()">VOLVER A JUGAR</button>
+    </div>
+</div>
+
+<script>
+    const questions = [
+        { q: "¿Qué es la población?", a: ["Las casas de una ciudad", "El grupo de personas que viven en un lugar en un momento determinado", "El número de animales en el bosque", "Las personas que están de viaje"], c: 1 },
+        { q: "¿Quiénes forman la población actual de Alhama?", a: ["Los que nacieron allí pero no viven allí", "Las personas que viven en Alhama ahora mismo", "Los turistas que pasan el día", "Solo los niños"], c: 1 },
+        { q: "¿Qué es la natalidad?", a: ["Los que mueren en un año", "Los que se van a otro país", "Los que nacen en un año en ese lugar", "Los que cambian de casa"], c: 2 },
+        { q: "¿Cómo se calcula el Crecimiento Natural?", a: ["Sumando nacimientos y muertes", "Restando nacimientos menos muertes", "Multiplicando la población", "Dividiendo los habitantes"], c: 1 },
+        { q: "Si en Zootrópolis este año viven más animales que el año pasado, decimos que la población es...", a: ["Menor", "Mayor", "Igual", "Mala"], c: 1 },
+        { q: "¿Qué son las migraciones?", a: ["Cuando la gente se queda en su casa", "Cuando las personas se van a vivir a otros lugares o vienen a vivir aquí", "Cuando la gente celebra fiestas", "Cuando nacen muchos niños"], c: 1 },
+        { q: "¿Cómo se llama cuando una población tiene muchos abuelos y pocos niños?", a: ["Población joven", "Población equilibrada", "Población envejecida", "Población infantil"], c: 2 },
+        { q: "¿Qué mide la densidad de población?", a: ["El dinero de la gente", "La relación entre el número de habitantes y el espacio donde viven", "El tamaño de los edificios", "La cantidad de coches"], c: 1 },
+        { q: "¿Cuál es la unidad para medir la densidad?", a: ["Metros por segundo", "Kilogramos por persona", "Habitantes por kilómetro cuadrado (hab/km2)", "Euros por metro"], c: 2 },
+        { q: "En el mapa de España, ¿qué zonas tienen los colores más oscuros (densidad alta)?", a: ["El centro de la península (salvo Madrid)", "Las zonas de costa y Madrid", "Las montañas más altas", "Las islas solamente"], c: 1 },
+        { q: "¿Cuál es una característica de la población urbana (ciudades)?", a: ["Viven pocas personas", "Los edificios son bajos", "Trabajan sobre todo en la industria y servicios", "No hay transporte público"], c: 2 },
+        { q: "¿Qué sector obtiene los productos directamente de la naturaleza?", a: ["Sector Secundario", "Sector Terciario", "Sector Primario", "Sector Cuaternario"], c: 2 },
+        { q: "En Zootrópolis, ¿qué sector es el que transforma las zanahorias en zumo en una fábrica?", a: ["Sector Primario", "Sector Secundario", "Sector Terciario", "Sector Artesanal"], c: 1 },
+        { q: "Judy Hopps trabaja en la policía ayudando a los demás. ¿A qué sector pertenece?", a: ["Sector Primario", "Sector Secundario", "Sector Terciario (Servicios)", "Sector Agrícola"], c: 2 },
+        { q: "¿Cómo se llama el proceso de fabricar productos a mano y de forma lenta?", a: ["Industria", "Artesanía", "Sobreproducción", "Minería"], c: 1 },
+        { q: "¿Qué problema puede causar la fabricación industrial masiva?", a: ["Que los productos sean únicos", "La sobreproducción y generar mucha basura", "Que sea muy lento", "Que no se usen máquinas"], c: 1 },
+        { q: "¿Qué es el PRECIO?", a: ["Lo importante que es algo para ti", "Lo que se paga por un producto", "Un regalo de un amigo", "El peso de una botella de agua"], c: 1 },
+        { q: "Un dibujo que te regala un amigo cuesta poco dinero pero para ti tiene mucho...", a: ["Precio", "Valor", "Gasto", "Interés"], c: 1 },
+        { q: "¿Cuál es un ejemplo de dinero electrónico?", a: ["Monedas de 1 euro", "Billetes de 10 euros", "Pagos con el móvil o el reloj", "Cromos"], c: 2 },
+        { q: "Como el dinero es limitado, ¿qué debemos hacer según los apuntes?", a: ["Gastarlo todo en juguetes", "No malgastarlo y priorizar lo que es necesario", "No usarlo nunca", "Tirarlo al suelo"], c: 1 }
+    ];
+
+    let currentQ = 0;
+    let score = 0;
+    let audioEnabled = true;
+    let audioCtx;
+    let musicInterval;
+    const images = [
+        'https://ayuntamiento.alhamademurcia.es/images/alhama_cabecera.jpg',
+        'https://ayuntamiento.alhamademurcia.es/images/galeria/los_mayos_1.jpg',
+        'https://ayuntamiento.alhamademurcia.es/images/galeria/castillo_1.jpg'
+    ];
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            startBackgroundMusic();
+        }
+    }
+
+    function playTone(freq, duration, type = 'sine', volume = 0.1) {
+        if (!audioEnabled || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function startBackgroundMusic() {
+        const C4 = 261.63, D4 = 293.66, E4 = 329.63, F4 = 349.23, G4 = 392.00, A4 = 440.00, B4 = 493.88, C5 = 523.25;
+        const melody = [
+            C4, 0, E4, 0, G4, G4, E4, 0, 
+            F4, 0, A4, 0, C5, 0, A4, 0,
+            G4, 0, B4, 0, D4, 0, G4, 0,
+            C5, G4, E4, C4, G4, 0, 0, 0,
+            C4, 0, E4, 0, G4, G4, E4, 0, 
+            F4, 0, A4, 0, C5, 0, A4, 0,
+            G4, A4, B4, C5, G4, E4, D4, 0,
+            C4, 0, G4, 0, C4, 0, 0, 0
+        ];
+        let step = 0;
+        if (musicInterval) clearInterval(musicInterval);
+        musicInterval = setInterval(() => {
+            if (audioEnabled) {
+                let freq = melody[step % melody.length];
+                if (freq > 0) playTone(freq, 0.2, 'square', 0.02);
+                step++;
+            }
+        }, 170); 
+    }
+
+    function toggleAudio() {
+        audioEnabled = !audioEnabled;
+        document.getElementById('audio-btn').innerText = audioEnabled ? "🔊 SONIDO: ON" : "🔇 SONIDO: OFF";
+        if (audioEnabled && audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    function changeBackground() {
+        const bg = document.getElementById('bg-container');
+        const randomImg = images[Math.floor(Math.random() * images.length)];
+        bg.style.backgroundImage = `url('${randomImg}')`;
+    }
+
+    function startGame() {
+        initAudio();
+        document.getElementById('start-screen').classList.remove('active');
+        document.getElementById('game-screen').classList.add('active');
+        showQuestion();
+        changeBackground();
+    }
+
+    function showQuestion() {
+        if (currentQ >= questions.length) {
+            endGame();
+            return;
+        }
+        const q = questions[currentQ];
+        document.getElementById('q-number').innerText = `Pregunta ${currentQ + 1}/${questions.length}`;
+        document.getElementById('question-text').innerText = q.q;
+        const container = document.getElementById('options-container');
+        container.innerHTML = '';
+        
+        // Crear copia de opciones con sus índices originales para saber cuál es la correcta
+        let optionsIndices = q.a.map((text, index) => ({ text, index }));
+        
+        // MEZCLA ALEATORIA DE LAS OPCIONES
+        optionsIndices.sort(() => Math.random() - 0.5);
+        
+        optionsIndices.forEach((opt) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn';
+            btn.innerText = opt.text;
+            btn.onclick = () => checkAnswer(opt.index); // Enviamos el índice original
+            container.appendChild(btn);
+        });
+        playTone(440, 0.05, 'sine', 0.03);
+    }
+
+    function checkAnswer(idxOriginal) {
+        const correct = questions[currentQ].c === idxOriginal;
+        if (correct) {
+            score += 1000;
+            spawnMoney();
+            playTone(880, 0.3, 'square', 0.08);
+        } else {
+            score -= 1000;
+            if (score < 0) score = 0;
+            playTone(150, 0.5, 'sawtooth', 0.08);
+        }
+        document.getElementById('score').innerText = score.toLocaleString();
+        currentQ++;
+        if (currentQ % 5 === 0) changeBackground();
+        setTimeout(showQuestion, 600);
+    }
+
+    function spawnMoney() {
+        for (let i = 0; i < 15; i++) {
+            const money = document.createElement('div');
+            money.className = 'money';
+            money.innerText = '💵';
+            money.style.left = Math.random() * 100 + 'vw';
+            money.style.animationDuration = (Math.random() * 2 + 1) + 's';
+            document.body.appendChild(money);
+            setTimeout(() => money.remove(), 3000);
+        }
+    }
+
+    function endGame() {
+        document.getElementById('game-screen').classList.remove('active');
+        document.getElementById('final-screen').classList.add('active');
+        document.getElementById('final-score').innerText = score.toLocaleString();
+    }
+</script>
+</body>
+</html>
